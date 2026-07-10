@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Physical Architecture - Signal Android Client</title>
+<style>
+  body {
+    font-family: "Segoe UI", Helvetica, Arial, sans-serif;
+    background: #ffffff;
+    margin: 0;
+    padding: 20px;
+  }
+  .title {
+    text-align: center;
+    font-size: 18px;
+    font-weight: bold;
+    margin-bottom: 10px;
+  }
+  svg {
+    display: block;
+    margin: 0 auto;
+    background: #ffffff;
+  }
+  .box3d-face {
+    fill: #ffffff;
+    stroke: #333333;
+    stroke-width: 1.2;
+  }
+  .box3d-top, .box3d-side {
+    fill: #ffffff;
+    stroke: #333333;
+    stroke-width: 1.2;
+  }
+  .plain-box {
+    fill: none;
+    stroke: #000000;
+    stroke-width: 1.3;
+  }
+  .group-label {
+    font-size: 13.5px;
+    font-weight: bold;
+    fill: #000000;
+    text-anchor: middle;
+  }
+  .node-box {
+    fill: #f2f2f2;
+    stroke: #333333;
+    stroke-width: 1;
+  }
+  .node-label {
+    font-size: 12.5px;
+    fill: #111111;
+    text-anchor: middle;
+    dominant-baseline: middle;
+  }
+  .port-label {
+    font-size: 12.5px;
+    fill: #111111;
+    text-anchor: middle;
+  }
+  .db-shape {
+    fill: #f2f2f2;
+    stroke: #333333;
+    stroke-width: 1;
+  }
+  .storage-shape {
+    fill: #f2f2f2;
+    stroke: #333333;
+    stroke-width: 1;
+  }
+  .edge {
+    fill: none;
+    stroke: #333333;
+    stroke-width: 1;
+  }
+  .port-dot {
+    fill: #ffffff;
+    stroke: #333333;
+    stroke-width: 1.2;
+  }
+  .cloud-shape {
+    fill: #f0f0f0;
+    stroke: #333333;
+    stroke-width: 1;
+  }
+</style>
+</head>
+<body>
+<div class="title">Physical Architecture - Signal Android Client</div>
+<svg id="diagram" width="1140" height="600" viewBox="0 0 1140 600" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#333333"/>
+    </marker>
+  </defs>
+
+  <!-- ===================== 3D BOX: Android Device ===================== -->
+  <!-- front face: x=118..1080, y=60..274 (w=962,h=214); depth offset dx=20, dy=-16 -->
+  <g>
+    <!-- side skew face: right edge of front face extruded by (dx,dy) -->
+    <polygon class="box3d-side" points="1080,60 1100,44 1100,258 1080,274"/>
+    <!-- top skew face: top edge of front face extruded by (dx,dy) -->
+    <polygon class="box3d-top" points="118,60 138,44 1100,44 1080,60"/>
+    <!-- main front face (drawn last so its border is crisp on top) -->
+    <rect class="box3d-face" x="118" y="60" width="962" height="214"/>
+    <text class="group-label" x="599" y="80">Android Device</text>
+    <text class="group-label" x="599" y="97">(User Smartphone)</text>
+  </g>
+
+  <!-- ===================== 3D BOX: Signal Backend Infrastructure ===================== -->
+  <!-- front face: x=18..320, y=338..552 (w=302,h=214); depth offset dx=16, dy=-13 -->
+  <g>
+    <polygon class="box3d-side" points="320,338 336,325 336,539 320,552"/>
+    <polygon class="box3d-top" points="18,338 34,325 336,325 320,338"/>
+    <rect class="box3d-face" x="18" y="338" width="302" height="214"/>
+    <text class="group-label" x="169" y="358">Signal Backend Infrastructure</text>
+  </g>
+
+  <!-- ===================== PLAIN BOX: Firebase Cloud Messaging ===================== -->
+  <rect class="plain-box" x="372" y="438" width="386" height="130"/>
+  <text class="group-label" x="565" y="463">Firebase Cloud Messaging (FCM)</text>
+
+  <!-- ===================== PLAIN BOX: TURN/STUN Server ===================== -->
+  <rect class="plain-box" x="783" y="438" width="224" height="130"/>
+  <text class="group-label" x="895" y="463">TURN/STUN Server</text>
+
+  <!-- ===================== EDGES ===================== -->
+  <g class="edge" marker-end="url(#arrow)">
+    <!-- Signal Android App -> ports (endpoints stop at circle edge, cy=230, r=7 -> stop at cy=223) -->
+    <path d="M450,148 C350,175 220,205 183,223"/>          <!-- App -> WSS :443 port (183,230) -->
+    <path d="M472,148 C430,175 350,205 310,223"/>          <!-- App -> WebRTC/ICE port (310,230) -->
+    <path d="M497,148 L436,223"/>                            <!-- App -> FCM Push port (436,230) -->
+    <path d="M522,148 C545,175 555,205 560,223"/>          <!-- App -> HTTPS :443 port (560,230) -->
+    <path d="M560,148 C610,165 640,180 663,200"/>          <!-- App -> Encrypted Media Storage -->
+    <path d="M580,148 C700,170 800,195 897,208"/>          <!-- App -> SQLCipher Database -->
+
+    <!-- ports -> Internet cloud (start just below each port dot, cy=230,r=7 -> start at cy=237) -->
+    <path d="M183,237 C250,285 330,335 411,373"/>          <!-- WSS port -> Internet -->
+    <path d="M310,237 C365,285 400,325 427,368"/>          <!-- WebRTC/ICE port -> Internet -->
+    <path d="M436,237 C437,275 437,325 437,367"/>          <!-- FCM Push port -> Internet -->
+    <path d="M560,237 C500,285 470,325 452,368"/>          <!-- HTTPS port -> Internet -->
+
+    <!-- Internet -> WSS:443 port (bottom, direct line) -->
+    <path d="M405,395 C430,450 350,500 213,502"/>          <!-- Internet -> WSS:443 port (bottom) -->
+
+    <!-- Signal Server -> WSS/HTTPS ports at bottom (ports at cy=512, r=7 -> stop at cy=505) -->
+    <path d="M222,404 C185,435 175,470 202,505"/>           <!-- Signal Server -> WSS:443 port -->
+    <path d="M248,407 C260,440 275,470 289,505"/>           <!-- Signal Server -> HTTPS:443 port -->
+
+    <!-- WSS/HTTPS ports at bottom -> Internet cloud -->
+    <path d="M215,502 C310,465 375,425 415,388"/>           <!-- WSS:443 port -> Internet -->
+    <path d="M299,505 C350,460 385,415 411,378"/>           <!-- HTTPS:443 port -> Internet -->
+
+    <!-- Internet <-> Firebase Cloud Messaging (ports at cy=512,r=7 -> stop at cy=505) -->
+    <path d="M470,388 C480,420 480,440 478,505"/>            <!-- Internet -> Push Notification 1 -->
+    <path d="M465,388 C550,420 600,450 645,505"/>            <!-- Internet -> Push Notification 2 -->
+
+    <!-- Internet -> TURN/STUN Server (single line only) -->
+    <path d="M472,378 C600,400 750,415 880,505"/>           <!-- Internet -> UDP/WebRTC -->
+  </g>
+
+  <!-- ===================== INTERNET CLOUD ===================== -->
+  <g>
+    <path class="cloud-shape" d="
+      M 390,378
+      c -18,0 -28,-15 -20,-28
+      c -8,-14 6,-30 24,-28
+      c 2,-16 24,-24 36,-14
+      c 10,-14 34,-14 42,2
+      c 18,-6 34,10 28,26
+      c 14,4 14,26 -2,32
+      c 4,14 -10,26 -24,22
+      c -6,10 -22,12 -30,2
+      c -10,10 -28,6 -32,-6
+      c -16,4 -26,-10 -22,-22
+      z"/>
+    <text class="node-label" x="432" y="350">Internet</text>
+  </g>
+
+  <!-- ===================== ANDROID APP NODE ===================== -->
+  <rect class="node-box" x="422" y="108" width="150" height="40"/>
+  <text class="node-label" x="497" y="128">Signal Android App</text>
+
+  <!-- ===================== PORT DOTS + LABELS (Android Device row) ===================== -->
+  <g>
+    <circle class="port-dot" cx="183" cy="230" r="7"/>
+    <text class="port-label" x="183" y="262">WSS :443</text>
+
+    <circle class="port-dot" cx="310" cy="230" r="7"/>
+    <text class="port-label" x="310" y="262">WebRTC/ICE</text>
+
+    <circle class="port-dot" cx="436" cy="230" r="7"/>
+    <text class="port-label" x="436" y="262">FCM Push</text>
+
+    <circle class="port-dot" cx="560" cy="230" r="7"/>
+    <text class="port-label" x="560" y="262">HTTPS :443</text>
+  </g>
+
+  <!-- ===================== ENCRYPTED MEDIA STORAGE (folder shape) ===================== -->
+  <g>
+    <polygon class="storage-shape" points="648,205 690,205 698,215 838,215 838,232 648,232"/>
+    <rect class="storage-shape" x="648" y="228" width="190" height="30"/>
+    <text class="node-label" x="743" y="245">Encrypted Media Storage</text>
+  </g>
+
+  <!-- ===================== SQLCIPHER DATABASE (cylinder) ===================== -->
+  <g>
+    <path class="db-shape" d="M902,213
+             a74,11 0 0 1 148,0
+             v34
+             a74,11 0 0 1 -148,0
+             z"/>
+    <ellipse class="db-shape" cx="976" cy="213" rx="74" ry="11"/>
+    <text class="node-label" x="976" y="248">SQLCipher Database</text>
+  </g>
+
+  <!-- ===================== SIGNAL BACKEND: Signal Server ===================== -->
+  <rect class="node-box" x="176" y="373" width="126" height="34"/>
+  <text class="node-label" x="239" y="391">Signal Server</text>
+
+  <!-- ===================== SIGNAL BACKEND: bottom ports ===================== -->
+  <g>
+    <circle class="port-dot" cx="205" cy="512" r="7"/>
+    <text class="port-label" x="205" y="536">WSS :443</text>
+
+    <circle class="port-dot" cx="295" cy="512" r="7"/>
+    <text class="port-label" x="295" y="536">HTTPS :443</text>
+  </g>
+
+  <!-- ===================== FCM: bottom ports ===================== -->
+  <g>
+    <circle class="port-dot" cx="478" cy="512" r="7"/>
+    <text class="port-label" x="478" y="536">Push Notification</text>
+
+    <circle class="port-dot" cx="648" cy="512" r="7"/>
+    <text class="port-label" x="648" y="536">Push Notification</text>
+  </g>
+
+  <!-- ===================== TURN/STUN: bottom port ===================== -->
+  <g>
+    <circle class="port-dot" cx="883" cy="512" r="7"/>
+    <text class="port-label" x="883" y="536">UDP / WebRTC</text>
+  </g>
+
+</svg>
+</body>
+</html>

@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Signal – Job Infrastructure</title>
+<style>
+  body { margin: 0; padding: 16px; font-family: Arial, sans-serif; background: #fafaf7; }
+  h2   { text-align: center; color: #2C2C2A; font-size: 16px; margin-bottom: 4px; }
+  p.sub{ text-align: center; color: #5F5E5A; font-size: 12px; margin-top: 0; margin-bottom: 16px; }
+</style>
+</head>
+<body>
+<h2>Signal Android — Class Diagram 3: Durable Job Infrastructure</h2>
+<p class="sub">JobManager, JobController, persistence, scheduling constraints and key concrete job types (src: jobmanager/, jobs/)</p>
+<div id="cd3" style="width:100%;overflow-x:auto;"></div>
+<script type="module">
+import mermaid from 'https://esm.sh/mermaid@11/dist/mermaid.esm.min.mjs';
+const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+await document.fonts.ready;
+mermaid.initialize({
+  startOnLoad: false,
+  theme: 'base',
+  fontFamily: 'Arial, sans-serif',
+  themeVariables: {
+    darkMode: dark,
+    fontSize: '12px',
+    primaryColor: dark ? '#2C2C2A' : '#F1EFE8',
+    primaryTextColor: dark ? '#D3D1C7' : '#2C2C2A',
+    primaryBorderColor: dark ? '#888780' : '#5F5E5A',
+    lineColor: dark ? '#9c9a92' : '#73726c',
+    textColor: dark ? '#c2c0b6' : '#3d3d3a',
+    classText: dark ? '#D3D1C7' : '#2C2C2A',
+  },
+});
+const source = `classDiagram
+direction LR
+
+class Job {
+  <<abstract>>
+  -parameters : Parameters
+  -runAttempt : Int
+  -lastRunAttemptTime : Long
+  -canceled : Boolean
+  #context : Context
+  +getId() String
+  +getParameters() Parameters
+  +getRunAttempt() Int
+  +run() Result
+  +onFailure() void
+  +serialize() JsonJobData
+  +getFactoryKey() String
+  +onAdded() void
+  #isCanceled() Boolean
+  #isCascadingFailure() Boolean
+}
+
+class Parameters {
+  +id : String
+  +createTime : Long
+  +lifespan : Long
+  +maxAttempts : Int
+  +maxInstancesForFactory : Int
+  +queue : String
+  +constraintKeys : List~String~
+  +inputData : ByteArray
+  +isRunImmediate : Boolean
+}
+
+class JobManager {
+  -jobController : JobController
+  -jobTracker : JobTracker
+  -scheduler : CompositeScheduler
+  -executor : Executor
+  +add(job) void
+  +add(job, dependsOnIds) void
+  +startChain(job) Chain
+  +cancelAllInQueue(queue) void
+  +addListener(id, listener) void
+  +removeListener(listener) void
+  +flush(timeout) Boolean
+  +update(id, updater) void
+}
+
+class JobController {
+  -jobStorage : FastJobStorage
+  -jobTracker : JobTracker
+  -constraintInstantiator : ConstraintInstantiator
+  +submitNewJobChain(jobs) void
+  +submitJobWithExistingId(job) void
+  +onRetry(job) void
+  +onSuccess(job, outputData) void
+  +onFailure(job) void
+  +wakeUp() void
+}
+
+class FastJobStorage {
+  -jobs : LinkedHashMap
+  +storeJobs(jobs) void
+  +getJobsInQueue(queue) List
+  +getPendingJobCountForFactory(factoryKey) Int
+  +getNextEligibleJob(currentTime) Job
+  +deleteJobs(jobIds) void
+  +updateJobRunningState(id, isRunning) void
+  +updateAllJobsToBePending() void
+}
+
+class JobRunner {
+  -jobController : JobController
+  +run(job) Boolean
+}
+
+class JobTracker {
+  -jobListeners : Map
+  +add(jobId, listener) void
+  +notifyListeners(job, jobState) void
+  +getJobState(id) JobState
+}
+
+class Constraint {
+  <<interface>>
+  +isMet() Boolean
+  +getFactoryKey() String
+}
+
+class NetworkConstraint {
+  +isMet() Boolean
+  +getFactoryKey() String
+}
+
+class PushSendJob {
+  <<abstract>>
+  #enqueueCompressingAndUploadAttachmentsChains(jobManager, message) Set
+  #isUrgent(recipient) Boolean
+}
+
+class IndividualSendJob {
+  -messageId : Long
+  +KEY = PushMediaSendJob
+  +create(messageId, recipient, hasMedia) Job
+  +enqueue(context, messageId, recipient) void
+  +run() Result
+}
+
+class PushGroupSendJob {
+  -messageId : Long
+  -filterRecipients : Set~RecipientId~
+  +KEY = PushGroupSendJob
+  +enqueue(context, jobManager, messageId, recipients) void
+  +run() Result
+}
+
+class AttachmentUploadJob {
+  -attachmentId : AttachmentId
+  +KEY = AttachmentUploadJob
+  +run() Result
+}
+
+class AttachmentDownloadJob {
+  -messageId : Long
+  -attachmentId : AttachmentId
+  -manual : Boolean
+  +KEY = AttachmentDownloadJobV2
+  +run() Result
+}
+
+class PreKeysSyncJob {
+  +KEY = PreKeysSyncJob
+  +enqueue() void
+  +run() Result
+}
+
+class StorageSyncJob {
+  +KEY = StorageSyncJob
+  +enqueue() void
+  +run() Result
+}
+
+class RetrieveProfileJob {
+  -recipientIds : Set~RecipientId~
+  +KEY = RetrieveProfileJob
+  +enqueue(recipientId) void
+  +run() Result
+}
+
+class MultiDeviceContactUpdateJob {
+  +KEY = MultiDeviceContactUpdateJob
+  +run() Result
+}
+
+Job --> Parameters : configured-by
+JobManager --> JobController : delegates
+JobManager --> FastJobStorage : persists
+JobController --> JobRunner : runs
+JobController --> FastJobStorage : reads-writes
+JobController --> JobTracker : notifies
+NetworkConstraint ..|> Constraint
+PushSendJob --|> Job
+IndividualSendJob --|> PushSendJob
+PushGroupSendJob --|> PushSendJob
+AttachmentUploadJob --|> PushSendJob
+AttachmentDownloadJob --|> Job
+PreKeysSyncJob --|> Job
+StorageSyncJob --|> Job
+RetrieveProfileJob --|> Job
+MultiDeviceContactUpdateJob --|> Job
+`;
+const { svg } = await mermaid.render('cd3-svg', source);
+document.getElementById('cd3').innerHTML = svg;
+</script>
+</body>
+</html>

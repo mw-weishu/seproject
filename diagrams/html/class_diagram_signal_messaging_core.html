@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Signal – Core Messaging Model</title>
+<style>
+  body { margin: 0; padding: 16px; font-family: Arial, sans-serif; background: #fafaf7; }
+  h2   { text-align: center; color: #2C2C2A; font-size: 16px; margin-bottom: 4px; }
+  p.sub{ text-align: center; color: #5F5E5A; font-size: 12px; margin-top: 0; margin-bottom: 16px; }
+</style>
+</head>
+<body>
+<h2>Signal Android — Class Diagram 1: Core Messaging Model</h2>
+<p class="sub">Recipient, Thread, Message, Attachment and Group domain objects (src: app/src/main/java/…)</p>
+<div id="cd" style="width:100%;overflow-x:auto;"></div>
+<script type="module">
+import mermaid from 'https://esm.sh/mermaid@11/dist/mermaid.esm.min.mjs';
+const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+await document.fonts.ready;
+mermaid.initialize({
+  startOnLoad: false,
+  theme: 'base',
+  fontFamily: 'Arial, sans-serif',
+  themeVariables: {
+    darkMode: dark,
+    fontSize: '12px',
+    primaryColor: dark ? '#2C2C2A' : '#F1EFE8',
+    primaryTextColor: dark ? '#D3D1C7' : '#2C2C2A',
+    primaryBorderColor: dark ? '#888780' : '#5F5E5A',
+    lineColor: dark ? '#9c9a92' : '#73726c',
+    textColor: dark ? '#c2c0b6' : '#3d3d3a',
+    classText: dark ? '#D3D1C7' : '#2C2C2A',
+  },
+});
+const source = `classDiagram
+direction TB
+
+class ServiceId {
+  <<interface>>
+  +rawUuid : UUID
+  +toServiceIdString() String
+  +toServiceIdBinary() ByteArray
+  +parseOrNull(value String) ServiceId
+}
+
+class ACI {
+  +fromLibSignal(aci LibAci) ACI
+  +parseOrThrow(uuid String) ACI
+}
+
+class PNI {
+  +fromLibSignal(pni LibPni) PNI
+  +parseOrThrow(uuid String) PNI
+}
+
+class RecipientId {
+  -id : Long
+  +UNKNOWN : RecipientId
+  +from(id Long) RecipientId
+  +from(groupId GroupId) RecipientId
+  +from(serviceId ServiceId) RecipientId
+  +fromE164(e164 String) RecipientId
+  +serialize() String
+}
+
+class Recipient {
+  +id : RecipientId
+  +isResolving : Boolean
+  -aciValue : ACI
+  -pniValue : PNI
+  -e164Value : String
+  -groupIdValue : GroupId
+  +isSelf : Boolean
+  +isBlocked : Boolean
+  +isGroup : Boolean
+  +profileName : ProfileName
+  +profileKey : ByteArray
+  +expiresInSeconds : Int
+  +avatarColor : AvatarColor
+  +about : String
+  +notificationChannelId : String
+  +requireAci() ACI
+  +requireE164() String
+  +getDisplayName(ctx) String
+  +live() LiveRecipient
+  +resolve() Recipient
+}
+
+class LiveRecipient {
+  +id : RecipientId
+  +get() Recipient
+  +resolve() Recipient
+  +observe(owner, observer) void
+  +observeForever(observer) void
+  +removeObservers(owner) void
+}
+
+class GroupId {
+  <<abstract>>
+  +bytes : ByteArray
+  +isV1 : Boolean
+  +isV2 : Boolean
+  +isMms : Boolean
+  +serialize() String
+  +toByteArray() ByteArray
+}
+
+class GroupRecord {
+  +id : GroupId
+  +recipientId : RecipientId
+  +title : String
+  +members : List~RecipientId~
+  +avatarId : Long
+  +avatarKey : ByteArray
+  +isMember : Boolean
+  +isActive : Boolean
+  +isV2Group : Boolean
+  +isAnnouncementGroup : Boolean
+  +description : String
+  +admins : List~Recipient~
+  +membershipAdditionAccessControl : GroupAccessControl
+  +attributesAccessControl : GroupAccessControl
+  +requireV2GroupProperties() V2GroupProperties
+}
+
+class ThreadRecord {
+  +threadId : Long
+  +date : Long
+  +recipientId : RecipientId
+  +read : ReadStatus
+  +snippet : String
+  +unreadCount : Int
+  +archived : Boolean
+  +status : Long
+  +expiresIn : Long
+  +lastSeen : Long
+  +pinnedOrder : Long
+  +unreadSelfMentionCount : Int
+  +active : Boolean
+}
+
+class MessageRecord {
+  +id : Long
+  +body : String
+  +recipientId : RecipientId
+  +dateSent : Long
+  +dateReceived : Long
+  +threadId : Long
+  +type : Long
+  +deliveryReceiptCount : Int
+  +readReceiptCount : Int
+  +isOutgoing() Boolean
+  +isMediaMessage() Boolean
+  +isPush() Boolean
+  +isSecure() Boolean
+  +isRead() Boolean
+}
+
+class MmsMessageRecord {
+  +slideDeck : SlideDeck
+  +quote : Quote
+  +contacts : List~Contact~
+  +linkPreviews : List~LinkPreview~
+  +mentions : List~Mention~
+  +reactions : List~ReactionRecord~
+  +viewOnce : Boolean
+  +parentStoryId : ParentStoryId
+  +isViewOnce() Boolean
+  +isStory() Boolean
+}
+
+class Attachment {
+  <<abstract>>
+  +contentType : String
+  +transferState : Int
+  +size : Long
+  +fileName : String
+  +cdn : Cdn
+  +remoteLocation : String
+  +remoteKey : String
+  +remoteDigest : ByteArray
+  +voiceNote : Boolean
+  +borderless : Boolean
+  +videoGif : Boolean
+  +width : Int
+  +height : Int
+  +caption : String
+  +blurHash : BlurHash
+  +audioHash : AudioHash
+  +transformProperties : TransformProperties
+  +uri : Uri
+  +thumbnailUri : Uri
+}
+
+class DatabaseAttachment {
+  +attachmentId : AttachmentId
+  +messageId : Long
+  +hasData : Boolean
+  +dataFile : String
+  +dataHash : String
+  +archiveCdn : Int
+  +archiveMediaName : String
+  +hasArchiveThumbnail : Boolean
+}
+
+class ReactionRecord {
+  +messageId : Long
+  +author : RecipientId
+  +emoji : String
+  +dateReceived : Long
+  +dateSent : Long
+  +isSelf : Boolean
+}
+
+class Quote {
+  +id : Long
+  +author : RecipientId
+  +text : String
+  +isOriginalMissing : Boolean
+  +attachments : List~Attachment~
+  +quoteType : Type
+}
+
+ServiceId <|-- ACI
+ServiceId <|-- PNI
+Recipient "1" --> "1" RecipientId
+Recipient "1" --> "0..1" ACI
+Recipient "1" --> "0..1" PNI
+Recipient "1" --> "0..1" GroupId
+LiveRecipient "1" --> "1" RecipientId
+LiveRecipient ..> Recipient : observes
+GroupRecord "1" --> "1" GroupId
+GroupRecord "1" --> "1" RecipientId : group recipient
+GroupRecord "1" --> "0..*" RecipientId : members
+ThreadRecord "1" --> "1" RecipientId
+MessageRecord "1" --> "1" RecipientId : from/to
+MmsMessageRecord --|> MessageRecord
+DatabaseAttachment --|> Attachment
+MessageRecord "1" --> "0..*" Attachment : has
+MessageRecord "1" --> "0..*" ReactionRecord : reactions
+MmsMessageRecord "1" --> "0..1" Quote
+`;
+const { svg } = await mermaid.render('cd-svg', source);
+document.getElementById('cd').innerHTML = svg;
+</script>
+</body>
+</html>

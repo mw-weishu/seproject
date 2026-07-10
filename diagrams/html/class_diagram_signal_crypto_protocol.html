@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Signal – Cryptographic Protocol Layer</title>
+<style>
+  body { margin: 0; padding: 16px; font-family: Arial, sans-serif; background: #fafaf7; }
+  h2   { text-align: center; color: #2C2C2A; font-size: 16px; margin-bottom: 4px; }
+  p.sub{ text-align: center; color: #5F5E5A; font-size: 12px; margin-top: 0; margin-bottom: 16px; }
+</style>
+</head>
+<body>
+<h2>Signal Android — Class Diagram 2: Cryptographic Protocol Layer</h2>
+<p class="sub">Double Ratchet key stores, session management, sealed-sender cipher and pre-key infrastructure</p>
+<div id="cd2" style="width:100%;overflow-x:auto;"></div>
+<script type="module">
+import mermaid from 'https://esm.sh/mermaid@11/dist/mermaid.esm.min.mjs';
+const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+await document.fonts.ready;
+mermaid.initialize({
+  startOnLoad: false,
+  theme: 'base',
+  fontFamily: 'Arial, sans-serif',
+  themeVariables: {
+    darkMode: dark,
+    fontSize: '12px',
+    primaryColor: dark ? '#2C2C2A' : '#F1EFE8',
+    primaryTextColor: dark ? '#D3D1C7' : '#2C2C2A',
+    primaryBorderColor: dark ? '#888780' : '#5F5E5A',
+    lineColor: dark ? '#9c9a92' : '#73726c',
+    textColor: dark ? '#c2c0b6' : '#3d3d3a',
+    classText: dark ? '#D3D1C7' : '#2C2C2A',
+  },
+});
+const source = `classDiagram
+direction TB
+
+class SignalServiceDataStore {
+  <<interface>>
+  +aci() SignalProtocolStore
+  +pni() SignalProtocolStore
+}
+
+class SignalProtocolStore {
+  <<interface>>
+  +loadSession(address) SessionRecord
+  +storeSession(address, record) void
+  +containsSession(address) Boolean
+  +deleteSession(address) void
+  +loadPreKey(preKeyId) PreKeyRecord
+  +storePreKey(preKeyId, record) void
+  +removePreKey(preKeyId) void
+  +loadSignedPreKey(signedPreKeyId) SignedPreKeyRecord
+  +storeSignedPreKey(id, record) void
+  +getIdentityKeyPair() IdentityKeyPair
+  +getLocalRegistrationId() Int
+  +saveIdentity(address, key) Boolean
+  +isTrustedIdentity(address, key, direction) Boolean
+  +getIdentity(address) IdentityKey
+}
+
+class IdentityKeyPair {
+  +publicKey : IdentityKey
+  +privateKey : ECPrivateKey
+  +serialize() ByteArray
+  +sign(message) ByteArray
+}
+
+class IdentityKey {
+  +publicKey : ECPublicKey
+  +fingerprint : String
+  +serialize() ByteArray
+  +verifyAlternateIdentity(other, signature) Boolean
+}
+
+class SessionTable {
+  +TABLE_NAME = sessions
+  +storeSession(address, record) void
+  +loadSession(address) SessionRecord
+  +loadExistingSessions(addresses) List
+  +getAllFor(recipientId) List
+  +deleteSession(address) void
+  +deleteAllFor(recipientId) void
+}
+
+class OneTimePreKeyTable {
+  +TABLE_NAME = one_time_prekeys
+  +storeOneTimePreKey(accountId, preKeyId, record) void
+  +loadOneTimePreKey(accountId, preKeyId) PreKeyRecord
+  +removeOneTimePreKey(accountId, preKeyId) void
+  +getCount(accountId) Int
+}
+
+class SignedPreKeyTable {
+  +TABLE_NAME = signed_prekeys
+  +storeSignedPreKey(accountId, id, record) void
+  +loadSignedPreKey(accountId, id) SignedPreKeyRecord
+  +loadSignedPreKeys(accountId) List
+  +removeSignedPreKey(accountId, id) void
+}
+
+class KyberPreKeyTable {
+  +TABLE_NAME = kyber_prekeys
+  +storeLastResort(accountId, id, record) void
+  +storeOneTimeKyberPreKey(accountId, id, record) void
+  +loadKyberPreKey(accountId, id) KyberPreKeyRecord
+  +removeKyberPreKey(accountId, id) void
+  +isLastResort(accountId, id) Boolean
+  +getCount(accountId) Int
+}
+
+class SenderKeyTable {
+  +TABLE_NAME = sender_keys
+  +store(address, distributionId, record) void
+  +load(address, distributionId) SenderKeyRecord
+  +deleteAllFor(address) void
+  +deleteForAll(distributionId) void
+}
+
+class SenderKeySharedTable {
+  +TABLE_NAME = sender_key_shared
+  +markAsShared(distributionId, addresses) void
+  +getSharedWith(distributionId) Set~SignalProtocolAddress~
+  +deleteAllFor(address) void
+  +clearSentFor(distributionId, addresses) void
+}
+
+class IdentityTable {
+  +TABLE_NAME = identities
+  +saveIdentity(address, identityKey) Boolean
+  +getIdentity(address) IdentityKey
+  +setVerified(recipientId, key, status) void
+  +getVerifiedStatus(recipientId) VerifiedStatus
+  +getIdentityRecord(recipientId) IdentityRecord
+}
+
+class MessageDecryptor {
+  <<object>>
+  -decryptionErrorCounts : LRUCache
+  +decrypt(context, store, envelope) Result
+}
+
+class SignalServiceCipher {
+  -signalProtocolStore : SignalProtocolStore
+  -senderKeyStore : SenderKeyStore
+  +decrypt(envelope) SignalServiceCipherResult
+  +encrypt(address, content, contentHint) OutgoingPushMessage
+}
+
+class DatabaseSecret {
+  +asString() String
+  +asBytes() ByteArray
+}
+
+class MasterSecret {
+  +encryptionKey : SecretKeySpec
+  +macKey : SecretKeySpec
+}
+
+class PreKeyUtil {
+  <<object>>
+  +generateAndStoreOneTimeECPreKeys(store, context, accountId) List
+  +generateAndStoreSignedPreKey(store, identityKey, setActive) SignedPreKeyRecord
+  +generateAndStoreLastResortKyberPreKey(store, identityKey) KyberPreKeyRecord
+}
+
+SignalServiceDataStore --> SignalProtocolStore : aci / pni
+SignalProtocolStore --> SessionTable : sessions
+SignalProtocolStore --> IdentityTable : identities
+SignalProtocolStore --> OneTimePreKeyTable : one-time EC keys
+SignalProtocolStore --> SignedPreKeyTable : signed EC keys
+SignalProtocolStore --> KyberPreKeyTable : Kyber post-quantum keys
+SignalProtocolStore --> SenderKeyTable : group sender keys
+SenderKeyTable "1" -- "1" SenderKeySharedTable
+IdentityKeyPair "1" *-- "1" IdentityKey : public key
+MessageDecryptor ..> SignalServiceCipher : uses
+SignalServiceCipher --> SignalProtocolStore
+PreKeyUtil ..> OneTimePreKeyTable : writes
+PreKeyUtil ..> SignedPreKeyTable : writes
+PreKeyUtil ..> KyberPreKeyTable : writes
+`;
+const { svg } = await mermaid.render('cd2-svg', source);
+document.getElementById('cd2').innerHTML = svg;
+</script>
+</body>
+</html>

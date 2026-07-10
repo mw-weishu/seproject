@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Signal – Incoming Message Processing Pipeline (System Dynamics)</title>
+<style>
+  body { margin: 0; padding: 16px; font-family: Arial, sans-serif; background: #fafaf7; }
+  h2   { text-align: center; color: #2C2C2A; font-size: 16px; margin-bottom: 4px; }
+  p.sub{ text-align: center; color: #5F5E5A; font-size: 12px; margin-top: 0; margin-bottom: 16px; }
+</style>
+</head>
+<body>
+<h2>Signal Android — System Dynamics 2: Incoming Message Processing Pipeline</h2>
+<p class="sub">WebSocket drain → envelope decryption (Double Ratchet / Sender Key) → content processing → local storage → notification</p>
+<div id="sd2" style="width:100%;overflow-x:auto;"></div>
+<script type="module">
+import mermaid from 'https://esm.sh/mermaid@11/dist/mermaid.esm.min.mjs';
+const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+await document.fonts.ready;
+mermaid.initialize({
+  startOnLoad: false,
+  theme: 'base',
+  fontFamily: 'Arial, sans-serif',
+  themeVariables: {
+    darkMode: dark,
+    fontSize: '12px',
+    primaryColor: dark ? '#2C2C2A' : '#F1EFE8',
+    primaryTextColor: dark ? '#D3D1C7' : '#2C2C2A',
+    primaryBorderColor: dark ? '#888780' : '#5F5E5A',
+    lineColor: dark ? '#9c9a92' : '#73726c',
+    textColor: dark ? '#c2c0b6' : '#3d3d3a',
+  },
+});
+const source = `flowchart TD
+    subgraph WS["WebSocket Layer (IncomingMessageObserver)"]
+        A(["Signal Server pushes\nEncrypted Envelope via WSS"])
+        B["WebSocketDrainer\ncollects EnvelopeResponse batch"]
+        C["BufferedProtocolStore\n(transaction-safe key reads)"]
+    end
+
+    subgraph Decrypt["Decryption (MessageDecryptor — object, all side-effects in DB txn)"]
+        D{"Envelope type?"}
+        D1["PREKEY_BUNDLE\nSignalServiceCipher.decrypt()\n→ initiates new Double Ratchet session"]
+        D2["CIPHERTEXT\nSignalServiceCipher.decrypt()\n→ advances ratchet state"]
+        D3["SENDERKEY_MESSAGE\nGroupSessionBuilder.process()\n→ group Sender Key path"]
+        D4["PLAINTEXT_CONTENT\n(linked device sync)"]
+        E{"Decryption\nresult?"}
+        E1["DUPLICATE / REPLAY\n→ discard"]
+        E2["DECRYPTION_ERROR\n→ SendRetryReceiptJob\nor AutomaticSessionResetJob"]
+        E3["Success → Content proto"]
+    end
+
+    subgraph Process["Content Processing (MessageContentProcessor)"]
+        F{"Content type?"}
+        F1["DataMessageProcessor\n→ insertMessageInbox()\n→ ThreadTable.update()\n→ AttachmentDownloadJob (if any)"]
+        F2["SyncMessageProcessor\n→ multi-device state sync"]
+        F3["ReceiptMessageProcessor\n→ delivery / read / viewed"]
+        F4["StoryMessageProcessor\n→ Story insertions"]
+        F5["CallMessageProcessor\n→ CallTable.insert()"]
+        F6["GroupV2 change\n→ GroupsV2StateProcessor\n→ GroupTable.update()"]
+    end
+
+    subgraph Storage["Persistence (SignalDatabase / SQLCipher)"]
+        G["MessageTable\n.insertMessageInbox()"]
+        H["ThreadTable\n.update() — bump snippet, unread count"]
+        I["AttachmentTable\n.insertAttachments()"]
+    end
+
+    subgraph Notify["Notification Pipeline"]
+        J["DatabaseObserver\n.notifyMessageObservers()"]
+        K["DefaultMessageNotifier\n.updateNotification()"]
+        L["FCM / NotificationManager\n→ heads-up or badge"]
+        M["ConversationListViewModel\nobserves RxObservable\n→ UI refresh"]
+    end
+
+    A --> B
+    B --> C
+    C --> D
+    D -- PREKEY --> D1
+    D -- CIPHERTEXT --> D2
+    D -- SENDERKEY --> D3
+    D -- PLAINTEXT --> D4
+    D1 & D2 & D3 & D4 --> E
+    E -- duplicate --> E1
+    E -- error --> E2
+    E -- ok --> E3
+    E3 --> F
+    F -- data --> F1
+    F -- sync --> F2
+    F -- receipt --> F3
+    F -- story --> F4
+    F -- call --> F5
+    F -- group --> F6
+    F1 --> G
+    G --> H
+    G --> I
+    H --> J
+    J --> K
+    K --> L
+    J --> M
+
+    style WS fill:#F1EFE8,stroke:#5F5E5A
+    style Decrypt fill:#EAE8E0,stroke:#5F5E5A
+    style Process fill:#F1EFE8,stroke:#5F5E5A
+    style Storage fill:#E4E1D8,stroke:#5F5E5A
+    style Notify fill:#EAE8E0,stroke:#5F5E5A
+`;
+const { svg } = await mermaid.render('sd2-svg', source);
+document.getElementById('sd2').innerHTML = svg;
+</script>
+</body>
+</html>

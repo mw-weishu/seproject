@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Signal – Registration &amp; Key Provisioning (System Dynamics)</title>
+<style>
+  body { margin: 0; padding: 16px; font-family: Arial, sans-serif; background: #fafaf7; }
+  h2   { text-align: center; color: #2C2C2A; font-size: 16px; margin-bottom: 4px; }
+  p.sub{ text-align: center; color: #5F5E5A; font-size: 12px; margin-top: 0; margin-bottom: 16px; }
+</style>
+</head>
+<body>
+<h2>Signal Android — System Dynamics 3: Registration &amp; Key Provisioning Flow</h2>
+<p class="sub">Phone number entry → SMS/call verification → SVR PIN → identity key generation → pre-key upload → storage sync</p>
+<div id="sd3" style="width:100%;overflow-x:auto;"></div>
+<script type="module">
+import mermaid from 'https://esm.sh/mermaid@11/dist/mermaid.esm.min.mjs';
+const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+await document.fonts.ready;
+mermaid.initialize({
+  startOnLoad: false,
+  theme: 'base',
+  fontFamily: 'Arial, sans-serif',
+  themeVariables: {
+    darkMode: dark,
+    fontSize: '12px',
+    primaryColor: dark ? '#2C2C2A' : '#F1EFE8',
+    primaryTextColor: dark ? '#D3D1C7' : '#2C2C2A',
+    primaryBorderColor: dark ? '#888780' : '#5F5E5A',
+    lineColor: dark ? '#9c9a92' : '#73726c',
+    textColor: dark ? '#c2c0b6' : '#3d3d3a',
+  },
+});
+const source = `flowchart TD
+    subgraph Entry["User Input (RegistrationActivity)"]
+        A(["User enters\nphone number"])
+        B["E164Util.format()\nnormalize + validate"]
+        C["RegistrationApi\n.requestSmsVerificationCode()"]
+    end
+
+    subgraph Verify["Verification (VerifyAccountRepository)"]
+        D{"Verification\nmethod?"}
+        D1["SMS OTP\n6-digit code"]
+        D2["Phone call OTP"]
+        D3["Signal Transfer\nfrom old device"]
+        E["RegistrationApi\n.verifyAccount(sessionId, code)"]
+        F{"Account\nexisted?"}
+        F1["Restore from\nSignal Backup (v2)"]
+    end
+
+    subgraph SVR["Secure Value Recovery (SVR2 / SVR3)"]
+        G["SvrRepository\n.setPin(pin, masterKey)"]
+        H["MasterKey derivation\n(HKDF from PIN + salt)"]
+        I["Svr2MirrorJob\n/ Svr3MirrorJob\n→ upload encrypted masterKey"]
+    end
+
+    subgraph Keys["Key Generation (PreKeyUtil)"]
+        J["IdentityKeyUtil\n.generateIdentityKeyPair()\n→ Curve25519 EC keypair (ACI + PNI)"]
+        K["PreKeyUtil\n.generateAndStoreOneTimeECPreKeys()\n→ 100 EC one-time pre-keys"]
+        L["PreKeyUtil\n.generateAndStoreSignedPreKey()\n→ signed EC pre-key"]
+        M["PreKeyUtil\n.generateAndStoreLastResortKyberPreKey()\n→ post-quantum Kyber-1024 last-resort"]
+        N["KeysApi.setPreKeys()\n→ PUT /v2/keys\nupload all pre-keys to server"]
+    end
+
+    subgraph Post["Post-Registration Jobs (JobManager)"]
+        O["RefreshAttributesJob\n→ PUT /v1/accounts/attributes"]
+        P["ProfileUploadJob\n→ generate ProfileKey\n→ PUT /v1/profile"]
+        Q["DirectoryRefreshJob\n→ CDS lookup batch\n→ mark contacts registered"]
+        R["StorageSyncJob\n→ StorageService manifest sync\n→ contact/group records"]
+        S["MultiDeviceContactUpdateJob\n(if linked devices present)"]
+    end
+
+    subgraph Ready["App Ready State"]
+        T(["MainActivity\nconversation list shown"])
+        U["IncomingMessageObserver\nauthenticated WebSocket open"]
+    end
+
+    A --> B --> C
+    C --> D
+    D -- SMS --> D1 --> E
+    D -- call --> D2 --> E
+    D -- transfer --> D3 --> E
+    E --> F
+    F -- new account --> G
+    F -- existing backup --> F1 --> G
+    G --> H --> I
+    I --> J
+    J --> K --> L --> M --> N
+    N --> O
+    O --> P --> Q --> R --> S
+    S --> T
+    T --> U
+
+    style Entry fill:#F1EFE8,stroke:#5F5E5A
+    style Verify fill:#EAE8E0,stroke:#5F5E5A
+    style SVR fill:#F1EFE8,stroke:#5F5E5A
+    style Keys fill:#E4E1D8,stroke:#5F5E5A
+    style Post fill:#EAE8E0,stroke:#5F5E5A
+    style Ready fill:#F1EFE8,stroke:#5F5E5A
+`;
+const { svg } = await mermaid.render('sd3-svg', source);
+document.getElementById('sd3').innerHTML = svg;
+</script>
+</body>
+</html>

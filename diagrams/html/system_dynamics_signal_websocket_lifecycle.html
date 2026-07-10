@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Signal – WebSocket &amp; Notification Lifecycle (System Dynamics)</title>
+<style>
+  body { margin: 0; padding: 16px; font-family: Arial, sans-serif; background: #fafaf7; }
+  h2   { text-align: center; color: #2C2C2A; font-size: 16px; margin-bottom: 4px; }
+  p.sub{ text-align: center; color: #5F5E5A; font-size: 12px; margin-top: 0; margin-bottom: 16px; }
+</style>
+</head>
+<body>
+<h2>Signal Android — System Dynamics 4: WebSocket Connection &amp; FCM Notification Lifecycle</h2>
+<p class="sub">Foreground keep-alive, background time window, FCM wake, censorship detection and reconnect back-off</p>
+<div id="sd4" style="width:100%;overflow-x:auto;"></div>
+<script type="module">
+import mermaid from 'https://esm.sh/mermaid@11/dist/mermaid.esm.min.mjs';
+const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+await document.fonts.ready;
+mermaid.initialize({
+  startOnLoad: false,
+  theme: 'base',
+  fontFamily: 'Arial, sans-serif',
+  themeVariables: {
+    darkMode: dark,
+    fontSize: '12px',
+    primaryColor: dark ? '#2C2C2A' : '#F1EFE8',
+    primaryTextColor: dark ? '#D3D1C7' : '#2C2C2A',
+    primaryBorderColor: dark ? '#888780' : '#5F5E5A',
+    lineColor: dark ? '#9c9a92' : '#73726c',
+    textColor: dark ? '#c2c0b6' : '#3d3d3a',
+  },
+});
+const source = `flowchart TD
+    classDef st  fill:#F1EFE8,stroke:#5F5E5A,color:#2C2C2A,font-size:11px
+    classDef alt fill:#EAE8E0,stroke:#888780,color:#2C2C2A,font-size:11px
+    classDef lbl fill:#fffce8,stroke:#888780,color:#3d3d3a,font-size:10px,font-style:italic
+
+    START(( )):::st
+
+    DISCONNECTED["DISCONNECTED\n─────────────────\nFCM high-priority push wakes app.\nFcmRefreshJob rotates token."]:::st
+    CONNECTING["CONNECTING\n─────────────────\nTLS + WebSocket upgrade\nin progress"]:::st
+    CONNECTED["CONNECTED\n─────────────────\nAuthenticated WSS open.\nForegroundService ID 313399 active."]:::st
+    DRAINING["DRAINING\n─────────────────\ndecrypt() inside DB txn\n→ PushProcessMessageJob\n→ ack to server"]:::st
+    DISCONNECTING["DISCONNECTING\n─────────────────\nBackground timeout elapsed.\nWebSocket.close()"]:::st
+    RECONNECTING["RECONNECTING\n─────────────────\nBackoffUtil\nexponential delay"]:::alt
+    CENSORED_PROXY["CENSORED_PROXY\n─────────────────\nDomain-fronted proxy.\nRead timeout: 30 s"]:::alt
+
+    START --> DISCONNECTED
+    DISCONNECTED -->|"foreground / FCM\nNetworkConstraint.isMet()"| CONNECTING
+    CONNECTING -->|"WSS handshake OK"| CONNECTED
+    CONNECTED -->|"keepAliveToken acquired"| DRAINING
+    DRAINING -->|"all envelopes ack'd"| CONNECTED
+    CONNECTED -->|"bg > 2 min\nor > 10 s censored"| DISCONNECTING
+    DISCONNECTING -->|"close()"| DISCONNECTED
+    CONNECTED -->|"read timeout\nor network error"| RECONNECTING
+    RECONNECTING -->|"BackoffUtil\nbackoff delay"| CONNECTING
+    DISCONNECTED -->|".isCensored()\n== true"| CENSORED_PROXY
+    CENSORED_PROXY -->|"route via proxy"| CONNECTING
+`;
+const { svg } = await mermaid.render('sd4-svg', source);
+document.getElementById('sd4').innerHTML = svg;
+</script>
+</body>
+</html>

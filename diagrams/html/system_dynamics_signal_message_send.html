@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Signal – Message Send Pipeline (System Dynamics)</title>
+<style>
+  body { margin: 0; padding: 16px; font-family: Arial, sans-serif; background: #fafaf7; }
+  h2   { text-align: center; color: #2C2C2A; font-size: 16px; margin-bottom: 4px; }
+  p.sub{ text-align: center; color: #5F5E5A; font-size: 12px; margin-top: 0; margin-bottom: 16px; }
+</style>
+</head>
+<body>
+<h2>Signal Android — System Dynamics 1: Outgoing Message Send Pipeline</h2>
+<p class="sub">From UI compose → MessageTable write → JobManager queue → encrypt → Signal server → delivery/read receipts</p>
+<div id="sd1" style="width:100%;overflow-x:auto;"></div>
+<script type="module">
+import mermaid from 'https://esm.sh/mermaid@11/dist/mermaid.esm.min.mjs';
+const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+await document.fonts.ready;
+mermaid.initialize({
+  startOnLoad: false,
+  theme: 'base',
+  fontFamily: 'Arial, sans-serif',
+  themeVariables: {
+    darkMode: dark,
+    fontSize: '12px',
+    primaryColor: dark ? '#2C2C2A' : '#F1EFE8',
+    primaryTextColor: dark ? '#D3D1C7' : '#2C2C2A',
+    primaryBorderColor: dark ? '#888780' : '#5F5E5A',
+    lineColor: dark ? '#9c9a92' : '#73726c',
+    textColor: dark ? '#c2c0b6' : '#3d3d3a',
+  },
+});
+const source = `flowchart TD
+    subgraph UI["UI Layer (ConversationFragment / ComposeText)"]
+        A(["User taps Send"])
+        B["ConversationViewModel\n.sendMessage()"]
+    end
+
+    subgraph Repo["Repository / Database Layer"]
+        C["MessageTable.insertMessageOutbox()\n→ stores OutgoingMessage\n  status = PENDING"]
+        C2{"Has\nattachments?"}
+        C3["AttachmentTable\n.insertAttachments()"]
+    end
+
+    subgraph Jobs["JobManager (durable queue, persisted to SQLite)"]
+        D["AttachmentCompressionJob\n(per attachment)"]
+        E["AttachmentUploadJob\n(per attachment)"]
+        F{"Individual or\nGroup send?"}
+        G["IndividualSendJob\n/ IndividualSendJobV2"]
+        H["PushGroupSendJob\n(fan-out to all members)"]
+    end
+
+    subgraph Crypto["Signal Protocol Encryption"]
+        I["SignalServiceMessageSender\n.sendDataMessage()"]
+        J["SignalServiceCipher\n.encrypt() — Double Ratchet\nor Sender Key (group)"]
+        K["SealedSenderUtil\n.wrapInSealedSender()"]
+    end
+
+    subgraph Network["Network / Signal Server"]
+        L["PUT /v1/messages/{destinationUUID}\n(WebSocket or REST push)"]
+        M{{"Signal Server\n(message fanout)"}}
+    end
+
+    subgraph Receipts["Delivery & Read Receipts"]
+        N["Recipient's device sends\nDeliveryReceipt envelope"]
+        O["ReceiptMessageProcessor\n.processDeliveryReceipt()"]
+        P["MessageTable\n.incrementDeliveryReceiptCount()"]
+        Q["ThreadTable.update()"]
+        R["Recipient's device sends\nReadReceipt envelope\n(if read receipts enabled)"]
+        S["MessageTable\n.incrementReadReceiptCount()"]
+    end
+
+    A --> B
+    B --> C
+    C --> C2
+    C2 -- yes --> C3
+    C3 --> D
+    D --> E
+    E --> F
+    C2 -- no --> F
+    F -- individual --> G
+    F -- group --> H
+    G --> I
+    H --> I
+    I --> J
+    J --> K
+    K --> L
+    L --> M
+    M --> N
+    N --> O
+    O --> P
+    P --> Q
+    M --> R
+    R --> S
+    S --> Q
+
+    style UI fill:#F1EFE8,stroke:#5F5E5A
+    style Repo fill:#EAE8E0,stroke:#5F5E5A
+    style Jobs fill:#F1EFE8,stroke:#5F5E5A
+    style Crypto fill:#E4E1D8,stroke:#5F5E5A
+    style Network fill:#EAE8E0,stroke:#5F5E5A
+    style Receipts fill:#F1EFE8,stroke:#5F5E5A
+`;
+const { svg } = await mermaid.render('sd1-svg', source);
+document.getElementById('sd1').innerHTML = svg;
+</script>
+</body>
+</html>
